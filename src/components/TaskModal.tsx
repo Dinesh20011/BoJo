@@ -11,7 +11,7 @@ interface TaskModalProps {
 }
 
 export default function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProps) {
-  const { addTask, updateTask, categories } = useAppStore();
+  const { addTask, updateTask, categories, tasks } = useAppStore();
   
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -21,6 +21,10 @@ export default function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProp
   const [dueDate, setDueDate] = useState('');
   const [dueTime, setDueTime] = useState('');
   const [recurrence, setRecurrence] = useState<'NONE' | 'DAILY' | 'WEEKLY'>('NONE');
+  const [relatedTaskIds, setRelatedTaskIds] = useState<string[]>([]);
+  
+  // Tasks available to link (exclude current self)
+  const availableTasks = tasks.filter(t => !taskToEdit || t.id !== taskToEdit.id);
 
   // Initializing state when modal opens or taskToEdit changes
   useEffect(() => {
@@ -32,6 +36,7 @@ export default function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProp
         setStatus(taskToEdit.status);
         setCategoryId(taskToEdit.categoryId);
         setRecurrence(taskToEdit.recurrence || 'NONE');
+        setRelatedTaskIds(taskToEdit.relatedTaskIds || []);
 
         if (taskToEdit.dueDate) {
            const dateObj = new Date(taskToEdit.dueDate);
@@ -57,6 +62,7 @@ export default function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProp
         setDueDate(today); 
         setDueTime('');
         setRecurrence('NONE');
+        setRelatedTaskIds([]);
       }
     }
   }, [isOpen, taskToEdit, categories]);
@@ -93,6 +99,7 @@ export default function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProp
         categoryId,
         dueDate: finalISOString,
         recurrence,
+        relatedTaskIds,
     };
 
     if (taskToEdit) {
@@ -215,6 +222,55 @@ export default function TaskModal({ isOpen, onClose, taskToEdit }: TaskModalProp
                  <option value="DAILY">Daily (Update Calendar)</option>
                  <option value="WEEKLY">Weekly</option>
              </select>
+          </div>
+
+          <div className={styles.formGroup}>
+             <label className={styles.label}>Link to Task (Threading)</label>
+             <select 
+                className={styles.select} 
+                onChange={(e) => {
+                    if (e.target.value && !relatedTaskIds.includes(e.target.value)) {
+                        setRelatedTaskIds([...relatedTaskIds, e.target.value]);
+                    }
+                }}
+                value=""
+             >
+                 <option value="">Select a task to link...</option>
+                 {availableTasks.map(t => (
+                     <option key={t.id} value={t.id} disabled={relatedTaskIds.includes(t.id)}>
+                         {t.status === 'COMPLETED' ? '✓ ' : ''}{t.title}
+                     </option>
+                 ))}
+             </select>
+             
+             {relatedTaskIds.length > 0 && (
+                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.5rem' }}>
+                     {relatedTaskIds.map(id => {
+                         const task = availableTasks.find(t => t.id === id);
+                         if (!task) return null;
+                         return (
+                             <span key={id} style={{ 
+                                 background: 'var(--color-lavender)', 
+                                 padding: '0.25rem 0.5rem', 
+                                 borderRadius: '12px', 
+                                 fontSize: '0.85rem',
+                                 display: 'flex',
+                                 alignItems: 'center',
+                                 gap: '0.25rem'
+                             }}>
+                                 🔗 {task.title}
+                                 <button 
+                                    type="button"
+                                    onClick={() => setRelatedTaskIds(relatedTaskIds.filter(tid => tid !== id))}
+                                    style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#666', fontWeight: 'bold' }}
+                                 >
+                                    &times;
+                                 </button>
+                             </span>
+                         );
+                     })}
+                 </div>
+             )}
           </div>
 
           <div className={styles.footer}>

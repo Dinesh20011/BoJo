@@ -1,9 +1,9 @@
 'use client';
 import { useState, useRef, useEffect } from 'react';
 import styles from './ImageScanner.module.css';
-import Tesseract from 'tesseract.js';
 import { useAppStore } from '@/lib/store';
-import { Task, TaskStatus, TaskType } from '@/types';
+import { TaskStatus, TaskType } from '@/types';
+import { scanImage } from '@/app/actions/scan-image';
 
 interface ImageScannerProps {
   isOpen: boolean;
@@ -11,7 +11,6 @@ interface ImageScannerProps {
 }
 
 interface ParsedTask {
-  originalText: string;
   title: string;
   type: TaskType;
   status: TaskStatus;
@@ -24,9 +23,10 @@ export default function ImageScanner({ isOpen, onClose }: ImageScannerProps) {
   
   const [mode, setMode] = useState<'NONE' | 'UPLOAD' | 'CAMERA'>('NONE');
   const [image, setImage] = useState<string | null>(null);
+  const [imageFile, setImageFile] = useState<File | null>(null); // Store the actual file object
   const [isProcessing, setIsProcessing] = useState(false);
-  const [progress, setProgress] = useState(0);
   const [parsedResults, setParsedResults] = useState<ParsedTask[]>([]);
+  const [hasScanned, setHasScanned] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -38,6 +38,7 @@ export default function ImageScanner({ isOpen, onClose }: ImageScannerProps) {
         stopCamera();
         setMode('NONE');
         setImage(null);
+        setImageFile(null);
         setParsedResults([]);
     }
   }, [isOpen]);
@@ -84,6 +85,16 @@ export default function ImageScanner({ isOpen, onClose }: ImageScannerProps) {
               ctx.drawImage(videoRef.current, 0, 0);
               const dataUrl = canvas.toDataURL('image/jpeg');
               setImage(dataUrl);
+              setHasScanned(false);
+              
+              // Convert DataURL to File object for upload
+              fetch(dataUrl)
+                  .then(res => res.blob())
+                  .then(blob => {
+                      const file = new File([blob], "captured-image.jpg", { type: "image/jpeg" });
+                      setImageFile(file);
+                  });
+
               stopCamera();
               setMode('NONE'); // Show preview mode
           }
@@ -93,93 +104,42 @@ export default function ImageScanner({ isOpen, onClose }: ImageScannerProps) {
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      setImageFile(file);
       const reader = new FileReader();
       reader.onload = (event) => {
         setImage(event.target?.result as string);
         setMode('NONE');
         setParsedResults([]); 
+        setHasScanned(false); 
       };
       reader.readAsDataURL(file);
     }
   };
 
-  const parseLine = (line: string): ParsedTask | null => {
-    const trimmed = line.trim();
-    if (!trimmed) return null;
-
-    let type: TaskType = 'TASK';
-    let status: TaskStatus = 'TODO';
-    let title = trimmed;
-
-    // Symbols matching
-    if (/^[•\.\-]\s/.test(trimmed) || /^[•\.\-]$/.test(trimmed) || trimmed.startsWith('•') || trimmed.startsWith('.')) {
-        type = 'TASK';
-        status = 'TODO';
-        title = trimmed.replace(/^[•\.\-]\s*/, '');
-    } else if (/^[O0o]\s/.test(trimmed) || trimmed.startsWith('O ') || trimmed.startsWith('0 ')) {
-        type = 'EVENT';
-        status = 'EVENT_PENDING';
-        title = trimmed.replace(/^[O0o]\s*/, '');
-    } else if (/^[Xx]\s/.test(trimmed) || trimmed.startsWith('X ')) {
-        type = 'TASK';
-        status = 'COMPLETED';
-        title = trimmed.replace(/^[Xx]\s*/, '');
-    } else if (/^\/\s/.test(trimmed) || trimmed.startsWith('/ ')) {
-        type = 'TASK';
-        status = 'IN_PROGRESS';
-        title = trimmed.replace(/^\/\s*/, '');
-    } else if (/^[⬤●]/.test(trimmed) || trimmed.startsWith('⬤') || trimmed.startsWith('●')) {
-        type = 'EVENT';
-        status = 'EVENT_COMPLETED';
-        title = trimmed.replace(/^[⬤●]\s*/, '');
-    } else if (/^Note:/i.test(trimmed)) {
-        type = 'NOTE';
-        status = 'TODO'; 
-        title = trimmed.replace(/^Note:\s*/i, '');
-    } else {
-        // Fallback: If it looks like a task item (starts with word?), 
-        // maybe Tesseract missed the symbol? 
-        // Let's be strict to avoid junk
-        return null;
-    }
-
-    const existing = tasks.find(t => t.title.toLowerCase() === title.toLowerCase());
-    
-    return {
-        originalText: trimmed,
-        title,
-        type,
-        status,
-        action: existing ? 'UPDATE' : 'CREATE',
-        existingId: existing?.id
-    };
-  };
-
   const processImage = async () => {
-    if (!image) return;
+    if (!imageFile) return;
 
     setIsProcessing(true);
-    setProgress(0);
-
+    
     try {
-      const result = await Tesseract.recognize(
-        image,
-        'eng',
-        {
-          logger: m => {
-            if (m.status === 'recognizing text') {
-              setProgress(Math.round(m.progress * 100));
-            }
-          }
-        }
-      );
+      const formData = new FormData();
+      formData.append('image', imageFile);
 
-      const lines = result.data.text.split('\n');
-      const results: ParsedTask[] = [];
+      const result = await scanImage(formData);
 
-      lines.forEach(line => {
-          const parsed = parseLine(line);
-          if (parsed) results.push(parsed);
+      if (!result.success || !result.data) {
+          throw new Error(result.error || 'Failed to process image');
+      }
+
+      const results: ParsedTask[] = result.data.map((item: any) => {
+          const existing = tasks.find(t => t.title.toLowerCase() === item.title.toLowerCase());
+          return {
+              title: item.title,
+              type: item.type,
+              status: item.status,
+              action: existing ? 'UPDATE' : 'CREATE',
+              existingId: existing?.id
+          };
       });
 
       setParsedResults(results);
@@ -189,6 +149,7 @@ export default function ImageScanner({ isOpen, onClose }: ImageScannerProps) {
       alert('Failed to scan image. Please try again.');
     } finally {
       setIsProcessing(false);
+      setHasScanned(true);
     }
   };
 
@@ -225,7 +186,7 @@ export default function ImageScanner({ isOpen, onClose }: ImageScannerProps) {
     <div className={styles.overlay} onClick={onClose}>
       <div className={styles.modal} onClick={e => e.stopPropagation()}>
         <div className={styles.header}>
-          <h2 className={styles.title}>Scan Tasks</h2>
+          <h2 className={styles.title}>Scan Tasks (AI Powered)</h2>
           <button className={styles.closeBtn} onClick={onClose}>&times;</button>
         </div>
 
@@ -265,7 +226,7 @@ export default function ImageScanner({ isOpen, onClose }: ImageScannerProps) {
                 {isProcessing ? (
                     <div className={styles.loading}>
                         <div className={styles.spinner}></div>
-                        <p>Processing... {progress}%</p>
+                        <p>Processing with AI...</p>
                     </div>
                 ) : (
                     <div className={styles.results}>
@@ -288,8 +249,15 @@ export default function ImageScanner({ isOpen, onClose }: ImageScannerProps) {
                         ) : (
                            parsedResults.length === 0 && !isProcessing && (
                                 <div style={{ textAlign: 'center', marginTop: '1rem' }}>
-                                    <p style={{ color: 'gray' }}>Ready to process.</p>
-                                    <button className="btn btn-secondary" onClick={() => { setImage(null); setMode('NONE'); }}>Retake</button>
+                                    {hasScanned ? (
+                                        <>
+                                            <p style={{ color: '#ef4444', fontWeight: 'bold' }}>No items detected.</p>
+                                            <p style={{ fontSize: '0.9rem', color: 'gray' }}>Try a clearer image or better lighting.</p>
+                                        </>
+                                    ) : (
+                                        <p style={{ color: 'gray' }}>Ready to process.</p>
+                                    )}
+                                    <button className="btn btn-secondary" onClick={() => { setImage(null); setImageFile(null); setMode('NONE'); setHasScanned(false); }}>Retake</button>
                                 </div>
                            )
                         )}

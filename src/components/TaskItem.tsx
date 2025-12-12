@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { Task, STATUS_SYMBOLS, DEFAULT_CATEGORIES, TaskStatus } from '@/types';
+import ReactMarkdown from 'react-markdown';
 import { useAppStore } from '@/lib/store';
 import styles from './TaskItem.module.css';
 import TaskModal from './TaskModal';
@@ -10,7 +11,7 @@ interface TaskItemProps {
 }
 
 export default function TaskItem({ task }: TaskItemProps) {
-  const { toggleTaskStatus, updateTask, deleteTask, categories } = useAppStore();
+  const { toggleTaskStatus, updateTask, deleteTask, categories, tasks } = useAppStore();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   
   // Find category to get color
@@ -81,20 +82,53 @@ export default function TaskItem({ task }: TaskItemProps) {
         <div className={styles.content}>
           <div className={styles.title} style={{ 
             textDecoration: task.status === 'COMPLETED' || task.status === 'EVENT_COMPLETED' ? 'line-through' : 'none',
-            opacity: task.status === 'COMPLETED' || task.status === 'EVENT_COMPLETED' ? 0.7 : 1
+            opacity: task.status === 'COMPLETED' || task.status === 'EVENT_COMPLETED' ? 0.7 : 1,
+            // Allow markdown elements to wrap properly
+            whiteSpace: 'normal',
+            lineHeight: 1.5
           }}>
-            {task.title}
+            <ReactMarkdown>{task.title}</ReactMarkdown>
           </div>
-          {task.description && <div className={styles.description}>{task.description}</div>}
+          {task.description && <div className={styles.description}><ReactMarkdown>{task.description}</ReactMarkdown></div>}
           
           <div className={styles.meta}>
             <span className={styles.category} style={{ backgroundColor: category.color + '40' }}>
               {category.name}
             </span>
-            {task.dueDate && <span>📅 {new Date(task.dueDate).toLocaleDateString()} 
+            {task.dueDate && <span style={{ marginRight: '0.5rem' }}>📅 {new Date(task.dueDate).toLocaleDateString()} 
                {task.dueDate.includes('T') && task.dueDate.split('T')[1].substring(0,5) !== '00:00' ? 
                  ` ${new Date(task.dueDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
             </span>}
+
+            {/* Created At Display */}
+            {task.createdAt && (
+                <span title={`Created: ${new Date(task.createdAt).toLocaleString()}`}>
+                    🕒 {new Date(task.createdAt).toLocaleDateString()}
+                </span>
+            )}
+            
+            {/* Threading / Links */}
+            {task.relatedTaskIds && task.relatedTaskIds.length > 0 && (() => {
+                const related = tasks.filter(t => task.relatedTaskIds!.includes(t.id));
+                if (related.length === 0) return null;
+                return (
+                    <div style={{ width: '100%', marginTop: '0.25rem', display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                        {related.map(rt => (
+                            <span key={rt.id} style={{ 
+                                fontSize: '0.8rem', 
+                                background: '#f3f4f6', 
+                                padding: '0.1rem 0.4rem', 
+                                borderRadius: '4px', 
+                                color: '#666',
+                                display: 'inline-flex',
+                                alignItems: 'center'
+                            }} title="Linked Task">
+                                🔗 {rt.title}
+                            </span>
+                        ))}
+                    </div>
+                );
+            })()}
           </div>
         </div>
 

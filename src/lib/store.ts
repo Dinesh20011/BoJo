@@ -49,12 +49,13 @@ export const useAppStore = create<AppState>()(
             ...taskData,
             id: crypto.randomUUID(), // Using native crypto.randomUUID for simplicity in browser/node environments
             createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
           }
         ]
       })),
 
       updateTask: (id, updates) => set((state) => ({
-        tasks: state.tasks.map((t) => (t.id === id ? { ...t, ...updates } : t))
+        tasks: state.tasks.map((t) => (t.id === id ? { ...t, ...updates, updatedAt: new Date().toISOString() } : t))
       })),
 
       deleteTask: (id) => set((state) => ({

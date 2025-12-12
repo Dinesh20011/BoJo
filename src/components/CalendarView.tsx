@@ -4,7 +4,12 @@ import styles from './CalendarView.module.css';
 import { useAppStore } from '@/lib/store';
 import { Task } from '@/types';
 
-export default function CalendarView() {
+interface CalendarViewProps {
+    selectedDate?: Date | null;
+    onDateSelect?: (date: Date) => void;
+}
+
+export default function CalendarView({ selectedDate, onDateSelect }: CalendarViewProps) {
   const tasks = useAppStore((state) => state.tasks);
   const [currentDate, setCurrentDate] = useState(new Date());
   
@@ -25,8 +30,19 @@ export default function CalendarView() {
 
   const getTasksForDate = (date: Date) => {
     if (!date) return [];
-    const dateStr = date.toISOString().split('T')[0];
-    return tasks.filter(t => t.dueDate === dateStr);
+    // Use local date string comparison
+    const dateStr = date.toLocaleDateString('en-CA');
+    
+    return tasks.filter(t => {
+        // 1. Check Due Date
+        if (t.dueDate === dateStr) return true;
+        // 2. Check Created Date (if due date missing or as alternative)
+        if (t.createdAt) {
+             const createdDateStr = new Date(t.createdAt).toLocaleDateString('en-CA');
+             if (createdDateStr === dateStr) return true;
+        }
+        return false;
+    });
   };
 
   const handlePrevMonth = () => {
@@ -37,7 +53,7 @@ export default function CalendarView() {
     setCurrentDate(new Date(year, month + 1, 1));
   };
   
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = new Date().toLocaleDateString('en-CA');
 
   return (
     <div className={styles.container}>
@@ -57,8 +73,9 @@ export default function CalendarView() {
         {days.map((date, index) => {
           if (!date) return <div key={`empty-${index}`} />;
           
-          const dateStr = date.toISOString().split('T')[0];
+          const dateStr = date.toLocaleDateString('en-CA');
           const isToday = dateStr === todayStr;
+          const isSelected = selectedDate && dateStr === selectedDate.toLocaleDateString('en-CA');
           const dayTasks = getTasksForDate(date);
           
           return (
@@ -66,6 +83,12 @@ export default function CalendarView() {
               key={dateStr} 
               className={`${styles.dayCell} ${isToday ? styles.today : ''}`}
               title={`${dayTasks.length} items`}
+              style={{
+                border: isSelected ? '2px solid var(--color-primary)' : '1px solid transparent',
+                backgroundColor: isSelected ? 'rgba(99, 102, 241, 0.1)' : undefined,
+                cursor: 'pointer'
+              }}
+              onClick={() => onDateSelect?.(date)}
             >
               <span>{date.getDate()}</span>
               

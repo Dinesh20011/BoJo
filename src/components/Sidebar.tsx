@@ -19,7 +19,7 @@ export default function Sidebar() {
   return (
     <aside className={styles.sidebar}>
       <div className={styles.logo}>
-        <span style={{ color: 'var(--color-sky-blue)' }}>⚡</span> TaskFlow
+        <img src="/logo_large.png" alt="BoJo FocusTrack" className={styles.logoImage} />
       </div>
       
       <nav className={styles.nav}>

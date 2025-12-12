@@ -28,6 +28,8 @@ export interface Task {
   recurrence?: 'NONE' | 'DAILY' | 'WEEKLY';
   mood?: string;   // For Journal/Notes
   content?: string; // For Notes/Journal long text
+  relatedTaskIds?: string[]; // For BuJo threading/migration links
+  updatedAt?: string; // ISO Date string
 }
 
 export const STATUS_SYMBOLS: Record<TaskStatus, string> = {
